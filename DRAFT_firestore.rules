@@ -1,0 +1,208 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'alitalhas2011@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Product Schema Validation
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'subtitle', 'category', 'categoryLabel', 'pricePkr',
+        'sizes', 'colorName', 'fitNote', 'fabricSpec', 'stitchDetail',
+        'modelSpec', 'image', 'inStockCount', 'slotType', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'subtitle', 'category', 'categoryLabel', 'pricePkr',
+        'tag', 'sizes', 'colorName', 'fitNote', 'fabricSpec', 'stitchDetail',
+        'modelSpec', 'image', 'inStockCount', 'slotType', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+      data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 140 &&
+      data.category in ['cargos', 'jeans-kittos', 'shirts-polos', 'jackets'] &&
+      data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 60 &&
+      data.pricePkr is number && data.pricePkr >= 500 && data.pricePkr <= 50000 &&
+      (!('tag' in data) || (data.tag is string && data.tag.size() <= 32)) &&
+      data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 8 && data.sizes[0] is string &&
+      data.colorName is string && data.colorName.size() >= 2 && data.colorName.size() <= 60 &&
+      data.fitNote is string && data.fitNote.size() >= 4 && data.fitNote.size() <= 240 &&
+      data.fabricSpec is string && data.fabricSpec.size() >= 4 && data.fabricSpec.size() <= 140 &&
+      data.stitchDetail is string && data.stitchDetail.size() >= 4 && data.stitchDetail.size() <= 160 &&
+      data.modelSpec is string && data.modelSpec.size() >= 4 && data.modelSpec.size() <= 100 &&
+      data.image is string && data.image.size() >= 5 && data.image.size() <= 1000 &&
+      data.inStockCount is number && data.inStockCount >= 0 && data.inStockCount <= 10000 &&
+      data.slotType in ['top', 'bottom'] &&
+      data.updatedAt == request.time;
+    }
+
+    // Order Schema Validation
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'orderCode', 'customerUid', 'customerName', 'phone', 'city', 'address',
+        'itemSummaries', 'itemCount', 'subtotalPkr', 'bundleDiscountPkr',
+        'deliveryFeePkr', 'totalPkr', 'status', 'verificationStatus',
+        'aiConfidence', 'verificationNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderCode', 'customerUid', 'customerName', 'phone', 'city', 'address',
+        'itemSummaries', 'itemCount', 'subtotalPkr', 'bundleDiscountPkr',
+        'deliveryFeePkr', 'totalPkr', 'status', 'verificationStatus',
+        'aiConfidence', 'verificationNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.orderCode is string && data.orderCode.size() >= 5 && data.orderCode.size() <= 24 && data.orderCode.matches('^[A-Z0-9\\-]+$') &&
+      data.customerUid is string && data.customerUid.size() >= 2 && data.customerUid.size() <= 128 &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+      data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 &&
+      data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+      data.address is string && data.address.size() >= 6 && data.address.size() <= 300 &&
+      data.itemSummaries is list && data.itemSummaries.size() >= 1 && data.itemSummaries.size() <= 20 && data.itemSummaries[0] is string &&
+      data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 50 &&
+      data.subtotalPkr is number && data.subtotalPkr >= 500 && data.subtotalPkr <= 500000 &&
+      data.bundleDiscountPkr is number && data.bundleDiscountPkr >= 0 && data.bundleDiscountPkr <= 50000 &&
+      data.deliveryFeePkr is number && data.deliveryFeePkr >= 0 && data.deliveryFeePkr <= 5000 &&
+      data.totalPkr is number && data.totalPkr >= 500 && data.totalPkr <= 500000 &&
+      data.status in ['pending_verification', 'verified', 'dispatched', 'delivered', 'cancelled'] &&
+      data.verificationStatus in ['unverified', 'ai_verified', 'flagged_for_call', 'call_confirmed'] &&
+      data.aiConfidence is number && data.aiConfidence >= 0 && data.aiConfidence <= 100 &&
+      data.verificationNotes is string && data.verificationNotes.size() <= 400 &&
+      data.createdAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    // Call Log Schema Validation
+    function isValidCallLog(data) {
+      return data.keys().hasAll([
+        'orderCode', 'callerName', 'agentChannel', 'outcome', 'summary', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderCode', 'callerName', 'agentChannel', 'outcome', 'summary', 'createdAt'
+      ]) &&
+      data.orderCode is string && data.orderCode.size() <= 24 &&
+      data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 80 &&
+      data.agentChannel in ['voice_call', 'chat_concierge', 'cod_verifier'] &&
+      data.outcome in ['verified', 'flagged', 'answered', 'callback_requested'] &&
+      data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 500 &&
+      data.createdAt == request.time;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+        'brand', 'area', 'address', 'hours', 'whatsappNumber', 'mapsUrl',
+        'counterCode', 'freeDeliveryThreshold', 'standardDeliveryFee',
+        'bundleDiscountPkr', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'brand', 'area', 'address', 'hours', 'whatsappNumber', 'mapsUrl',
+        'counterCode', 'freeDeliveryThreshold', 'standardDeliveryFee',
+        'bundleDiscountPkr', 'updatedAt'
+      ]) &&
+      data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 40 &&
+      data.area is string && data.area.size() >= 2 && data.area.size() <= 80 &&
+      data.address is string && data.address.size() >= 5 && data.address.size() <= 240 &&
+      data.hours is string && data.hours.size() >= 4 && data.hours.size() <= 80 &&
+      data.whatsappNumber is string && data.whatsappNumber.size() >= 8 && data.whatsappNumber.size() <= 20 && data.whatsappNumber.matches('^[0-9]+$') &&
+      data.mapsUrl is string && data.mapsUrl.size() >= 10 && data.mapsUrl.size() <= 400 &&
+      data.counterCode is string && data.counterCode.size() >= 2 && data.counterCode.size() <= 24 &&
+      data.freeDeliveryThreshold is number && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 100000 &&
+      data.standardDeliveryFee is number && data.standardDeliveryFee >= 0 && data.standardDeliveryFee <= 5000 &&
+      data.bundleDiscountPkr is number && data.bundleDiscountPkr >= 0 && data.bundleDiscountPkr <= 10000 &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidAdminMember(data, uid) {
+      return data.keys().hasAll(['uid', 'label', 'addedAt']) &&
+      data.keys().hasOnly(['uid', 'label', 'addedAt']) &&
+      data.uid is string && data.uid == uid && data.uid.size() >= 6 && data.uid.size() <= 128 &&
+      data.label is string && data.label.size() >= 2 && data.label.size() <= 80 &&
+      data.addedAt == request.time;
+    }
+
+    // Admin Registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminMember(incoming(), uid);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Public Store Settings (Editable by Owner for Client Handover)
+    match /settings/{settingId} {
+      allow get: if settingId == 'store';
+      allow list: if false;
+      allow create, update: if isAdmin() && settingId == 'store' && isValidStoreSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Storefront Products
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Cash on Delivery Orders (PII Isolated)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().customerUid == request.auth.uid);
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().status == 'pending_verification' &&
+        incoming().createdAt == request.time &&
+        (
+          (isSignedIn() && incoming().customerUid == request.auth.uid) ||
+          (!isSignedIn() && incoming().customerUid == 'guest')
+        );
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().orderCode == existing().orderCode &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'verificationStatus', 'aiConfidence', 'verificationNotes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Customer Call & Verification Logs
+    match /callLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidCallLog(incoming());
+      allow update, delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}

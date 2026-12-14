@@ -1,0 +1,6 @@
+{
+  "name": "ALI — Streetwear & Smart-Casual | Karachi",
+  "description": "Affordable modern streetwear and smart-casual clothing from North Nazimabad, Karachi. Baggy pants, cargos, kittos, jeans, formal shirts, polos, and jackets starting at PKR 2,000 with Cash on Delivery across Pakistan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
